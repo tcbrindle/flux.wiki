@@ -26,7 +26,7 @@ try {
 idx = checked.first(); // Okay
 
 try {
-    checked.dec(idx); // Error, decrement cause out-of-bounds index
+    checked.dec(idx); // Error, decrement causes out-of-bounds index
 } catch(...) {}
 ```
 
@@ -63,6 +63,91 @@ assert(sz == 9);
 
 chained.write_to(std::cout); // Prints [1, 2, 3, 4, 5, 6, 7, 8, 9]
 ```
+
+## `drop` ##
+
+```cpp
+template <adaptable_sequence Seq>
+auto drop(Seq&& seq, distance_t<Seq> count) -> sequence auto;
+```
+
+If `seq` is random-access, returns a subsequence starting `count` elements from the front. Otherwise, returns an adaptor which skips the first `count` elements of `seq`.
+
+Equivalent to `std::views::drop`.
+
+```cpp
+std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+auto dropped = flux::drop(vec, 3);
+
+dropped.write_to(std::cout); // Prints [4, 5, 6, 7, 8, 9, 10]
+```
+
+## `drop_while` ##
+
+```cpp
+template <adaptable_sequence Seq, typename Pred>
+    requires std::predicate<Pred&, element_t<Seq>>
+auto drop_while(Seq&& seq, Pred pred) -> sequence auto;
+```
+
+Returns an adaptor which skips element from the front of the sequence as long as `pred` returns `true`. Once `pred` returns false, the adaptor has done its job and the rest of the elements will be returned as normal.
+
+Equivalent to `std::views::drop`.
+
+```cpp
+std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+auto dropped = flux::drop_while(vec, [](int i) { return i < 5; });
+
+dropped.write_to(std::cout); // Skips 1, 2, 3, 4
+                             // Prints [5, 6, 7, 8, 9, 10]
+```
+
+
+## `filter` ##
+
+```cpp
+template <adaptable_sequence Seq, typename Pred>
+    requires std::predicate<Pred&, element_t<Seq>&>
+auto filter(Seq&& seq, Pred pred) -> sequence auto;
+```
+
+Returns an adapted sequence whose elements are those elements of the source sequence for which `pred` returns true.
+
+The returned sequence is a `multipass_sequence` if `seq` is multipass, `bidirectional` if `seq` is bidirectional, and `bounded` if `seq` is bounded.
+
+Equivalent to `std::views::filter`.
+
+```cpp
+std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+auto filtered = flux::filter(vec, [](int i) { return i % 2 == 0; });
+
+filtered.write_to(std::cout); // Prints [2, 4, 6, 8, 10]
+```
+
+## `map` ##
+
+```cpp
+template <adaptable_sequence Seq, typename Func>
+    requires std::regular_invocable<Func&, element_t<Seq>>
+auto map(Seq&& seq, Func func) -> sequence auto;
+```
+
+Returns a sequence adaptor which calls `func` on the underlying sequence's element whenever it is read from. The returned sequence retains all the capabilities of the source sequence, up to random-access (that is, the returned sequence is never a `contiguous_sequence`).
+
+Equivalent to `std::views::transform`.
+
+```cpp
+std::vector<int> vec{1, 2, 3, 4, 5};
+
+auto mapped = flux::map(vec, [](int i) { return 1.1 * i; });
+
+mapped.write_to(std::cout); // Prints [1.1, 2.2, 3.3, 4.4, 5.5]
+```
+
+
 
 # Sequence operations #
 
