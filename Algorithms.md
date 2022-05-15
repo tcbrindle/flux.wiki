@@ -1,4 +1,10 @@
 
+> Note that the declarations below have been simplified for documentation purposes.
+>
+> * Except where noted, algorithms are implemented using function objects, not function templates. This means that you cannot explicitly specify template parameters: they must be deduced.
+> * Except where noted, all functions are `constexpr`.
+> * Where a function is marked **takes projection(s)**, the function takes an optional extra projection argument for each corresponding sequence argument, defaulting to `std::identity{}`.
+
 # `all` #
 
 ```cpp
@@ -65,7 +71,7 @@ auto count(Seq&& seq) -> distance_t<Seq>;
 
 Returns the number of elements in the sequence. For a `sized_sequence`, equivalent to `flux::size(seq)`; otherwise, `count()` will iterate over the sequence, "using up" single-pass sequences.
 
-Equivalent to `std::ranges::distance()`, except that it works with single-pass sequences.
+Equivalent to `std::ranges::distance()`.
 
 ```cpp
 template <sequence Seq, typename Value>
@@ -107,6 +113,26 @@ auto less_than_five = [](int i) { return i < 5; };
 assert(flux::count_if(vec, less_than_five) == 4);
 ```
 
+# `equal` #
+
+```cpp
+template <sequence Seq1, sequence Seq2, typename Cmp = std::equal_to<>>
+    requires std::predicate<Cmp&, element_t<Seq1>, element_t<Seq2>>
+auto equal(Seq1&& seq1, Seq2&& seq2, Cmp cmp = {}) -> bool; // takes projections
+```
+
+Returns `true` if `seq1` and `seq2` have the same number of elements and each corresponding pair of elements compares equal according to `cmp`.
+
+Equivalent to `std::equal()`.
+
+```cpp
+std::vector<int> vec1{1, 2, 3, 4, 5};
+std::vector<float> vec2{1.f, 2.f, 3.f, 4.f, 5.f};
+
+assert(flux::equal(vec1, vec2)); // int and float are comparable
+```
+
+
 # `find` #
 
 ```cpp
@@ -115,7 +141,7 @@ template <sequence Seq, typename Value>
 auto find(Seq&& seq, Value const& value) -> cursor_t<Seq>; // takes projection
 ```
 
-Returns a cursor to the first element of `seq` which compares equal to `value`. If no element compares equal, returns a past-the-end cursor. This algorithms is short-circuiting: it will stop iterating as soon as it finds a matching element.
+Returns a cursor to the first element of `seq` which compares equal to `value`. If no element compares equal, returns a past-the-end cursor. This algorithm is short-circuiting: it will stop iterating as soon as it finds a matching element.
 
 Equivalent to `std::find()`.
 
