@@ -6,41 +6,65 @@ template <adaptable_sequence Seq>
 auto bounds_checked(Seq&& seq) -> lens auto;
 ```
 
-Wraps the given sequence, returning a new adaptor which performs bounds checking when incrementing, decrementing or reading via an index. If a bounds check fails, throws an exception of type `std::out_of_bounds`. The returned sequence retains all the capabilities (random-access, sized etc) of the source sequence.
+Wraps the given sequence, returning a new adaptor which performs bounds checking when incrementing, decrementing or reading via a cursor. If a bounds check fails, throws an exception of type `std::out_of_bounds`. The returned sequence retains all the capabilities (random-access, sized etc) of the source sequence.
 
 ```cpp
 std::vector<int> vec{1, 2, 3};
 
 auto checked = flux::bounds_checked(vec);
 
-auto idx = checked.first(); // Okay
-int val = checked[idx]; // Okay, in-bounds
+auto cur = checked.first(); // Okay
+int val = checked[cur]; // Okay, in-bounds
 
-idx = checked.last(); // Okay, past-the-end index
+cur = checked.last(); // Okay, past-the-end cursor
 try {
-    val = checked[idx]; // Error, out of bounds
+    val = checked[cur]; // Error, out of bounds
 } catch(...) {}
 
-idx = checked.first(); // Okay
+cur = checked.first(); // Okay
 
 try {
-    checked.dec(idx); // Error, decrement causes out-of-bounds index
+    checked.dec(cur); // Error, decrement causes out-of-bounds cursor
 } catch(...) {}
+```
+
+# `cache_last` #
+
+```cpp
+template <adaptable_sequence Seq>
+    requires bounded_sequence<Seq> ||
+        (multipass_sequence<Seq> && not infinite_sequence<Seq>>)
+auto cache_last(Seq&& seq) -> lens auto;
+```
+
+The `cache_last` function is used to turn a non-bounded sequence into a `bounded_sequence`. The first time `last()` is called on the returned adaptor, it iterates through the sequence until it finds the cursor for which `is_last()` is true and caches it. It then returns the cached cursor on each subsequent call to `last()`, fulfilling the amortised `O(1)` requirement of the `bounded_sequence` concept. The returned sequence retains all the capabilities of the source sequence (bidirectional, random-access etc) in addition to being bounded.
+
+If passed a sequence which is already bounded, `cache_last(seq)` is equivalent to `from(seq)`.
+
+```cpp
+std::array arr{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+flux::from(arr)
+    .take_while([](int i) { return i <= 5; }) // not bounded
+    .cache_last()
+    .inplace_reverse(); // requires bounded
+
+assert(flux::equal(arr, std::array{5, 4, 3, 2, 1, 6, 7, 8, 9, 10}));
 ```
 
 # `chain` #
 
 ```cpp
 template <adaptable_sequence... Seqs>
-    requires // see below
+    requires /* see below */
 auto chain(Seqs&&... seqs) -> lens auto;
 ```
 
 Takes a pack of one or more sequences and returns a new sequence adaptor which acts as the concatenation of all of the source sequences.
 
 Requires:
- * The source sequences have a common reference type to which their element types are convertible. This is the element type of the returned adaptor
- * The source sequences have a common type to which their value types are convertible. This is the value type of the returned adaptor.
+ * The source sequences have a common reference type to which all their element types are convertible. This is the element type of the returned adaptor
+ * The source sequences have a common type to which all their value types are convertible. This is the value type of the returned adaptor.
 
 The returned adaptor is
  * A `multipass_sequence` if all source sequences are multipass
