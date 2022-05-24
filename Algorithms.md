@@ -144,6 +144,34 @@ std::vector<float> vec2{1.f, 2.f, 3.f, 4.f, 5.f};
 assert(flux::equal(vec1, vec2)); // int and float are comparable
 ```
 
+# `fill` #
+
+```cpp
+template <sequence Seq, typename Value>
+    requires writable_sequence_of<Seq, Value const&>
+auto fill(Seq&& seq, Value const& value) -> void;
+```
+
+Assigns `value` to every element of `seq`. Equivalent to
+
+```cpp
+for_each(seq, [&value](auto&& elem) {
+    std::forward(elem) = value;
+});
+```
+
+Equivalent to `std::fill()`.
+
+### Examples ###
+
+```cpp
+std::vector<int> vec(5); // vec of size 5
+
+flux::fill(vec, 99); // fill vec with value 99
+
+assert(flux::equal(vec, std::array{99, 99, 99, 99, 99}));
+```
+
 
 # `find` #
 
@@ -390,6 +418,8 @@ Pretty-prints the elements of `seq` to the output stream `os`. If the element ty
 > Note: This function is intended as an aid to debugging. If you require more fine-grained control over the format of the output, use a `for_each` loop or `output_to` with an `ostream_iterator`.
 
 Returns a reference to the given `ostream`.
+
+### Examples ###
 
 ```cpp
 std::vector<std::vector<int>> vec_of_vecs{
