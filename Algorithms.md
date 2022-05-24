@@ -17,6 +17,8 @@ Takes a `sequence` and a predicate, and returns `true` if every element of the s
 
 Equivalent to `std::all_of()`.
 
+### Examples ###
+
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5};
 
@@ -36,6 +38,8 @@ Takes a `sequence` and a predicate, and returns `true` if any element in the seq
 
 Equivalent to `std::any_of()`.
 
+### Examples ###
+
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5}
 
@@ -54,6 +58,8 @@ auto contains(Seq&& seq, Value const& value) -> bool; // takes projection
 Returns `true` if any element in `seq` compares equal to `value`. This algorithm is short-circuiting: it will stop iterating as soon as it has found an equal element.
 
 Equivalent to `std::ranges::contains()`.
+
+### Examples ###
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5};
@@ -83,6 +89,8 @@ Returns the number of elements in `seq` which compare equal to `value`.
 
 Equivalent to `std::count()`
 
+### Examples ###
+
 ```cpp
 // Overload 1
 std::istringstream iss = "1 2 3";
@@ -105,6 +113,8 @@ Returns the number of elements in the sequence for which the predicate returned 
 
 Equivalent to `std::count_if()`.
 
+### Examples ###
+
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
@@ -125,6 +135,8 @@ Returns `true` if `seq1` and `seq2` have the same number of elements and each co
 
 Equivalent to `std::equal()`.
 
+### Examples ###
+
 ```cpp
 std::vector<int> vec1{1, 2, 3, 4, 5};
 std::vector<float> vec2{1.f, 2.f, 3.f, 4.f, 5.f};
@@ -144,6 +156,8 @@ auto find(Seq&& seq, Value const& value) -> cursor_t<Seq>; // takes projection
 Returns a cursor to the first element of `seq` which compares equal to `value`. If no element compares equal, returns a past-the-end cursor. This algorithm is short-circuiting: it will stop iterating as soon as it finds a matching element.
 
 Equivalent to `std::find()`.
+
+### Examples ###
 
 ```cpp
 auto seq = flux::from(std::vector{1, 2, 3, 4, 5});
@@ -207,6 +221,8 @@ auto inplace_reverse(Seq&& seq) -> void;
 
 Equivalent to `std::reverse()`.
 
+### Examples ###
+
 ```cpp
 auto seq = flux::from(std::vector{1, 2, 3, 4, 5});
 
@@ -226,6 +242,8 @@ auto none(Seq&& seq, Pred pred) -> bool; // takes projection
 Takes a `sequence` and a predicate, and returns `true` if no element of the sequence satisfies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `false`) as soon as it finds an element which *does* satisfy the predicate.
 
 Equivalent to `std::none_of()`.
+
+### Examples ###
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5};
@@ -253,6 +271,8 @@ for_each(seq, [&iter](auto&& elem) {
 
 Equivalent to `std::copy()`.
 
+### Examples ###
+
 ```cpp
 auto seq = flux::from(std::vector{1, 2, 3, 4, 5})
                 .map([](int i) { return i * 2; })
@@ -276,6 +296,8 @@ Swaps the first `N` elements of `seq1` and `seq2`, where `N` is `min(count(seq1)
 
 Equivalent to `std::swap_ranges()`.
 
+### Examples ###
+
 ```cpp
 auto vec1 = std::vector{1, 2, 3, 4, 5};
 auto vec2 = std::vector{6, 7, 8};
@@ -284,6 +306,76 @@ flux::swap_elements(vec1, vec2);
 
 assert(vec1 == std::vector{6, 7, 8, 4, 5});
 assert(vec2 == std::vector{1, 2, 3});
+```
+
+# `to` #
+
+```cpp
+template <typename Container>
+    requires /*see below*/
+auto to(sequence auto&& seq, auto&&... args) -> Container;
+
+template <template <typename...> typename Container>
+    requires /*see below*/
+auto to(sequence auto&& seq, auto&&... args);
+```
+
+Converts a Flux sequence to a container, for example a `std::vector`.
+
+The first overload takes a "complete" container type name as its template argument, for example `std::vector<int>` or `std::list<std::string>`. The second overload takes a *template name* as its template argument, for example just `std::vector` or `std::map`, and will then use [CTAD](https://en.cppreference.com/w/cpp/language/class_template_argument_deduction) to deduce the appropriate template arguments.
+
+The optional extra arguments provided to `flux::to()` will be forwarded on to the selected container constructor as detailed below. The intention is to allow using (for example) custom allocators with `to()`.
+
+
+
+Let `C` be the target container type (either explicitly specified for the first overload, or deduced via CTAD). If the sequence's element type is convertible to `C::value_type`, then `flux::to()` will try to construct a `C` using the following methods, in order of priority:
+
+ * Direct sequence construction using `C(std::forward(seq), std::forward(args)...)`
+   > If `C` is the same type as `seq`, this allows it to be copy- or move-constructed
+ * Tagged sequence construction using `C(flux::from_sequence, std::forward(seq), std::forward(args)...)`
+ * Range construction using `C(flux::view(std::forward(seq)), std::forward(args)...)`
+ * C++17 iterator pair construction, as if by
+   ```cpp
+   auto view = std::views::common(flux::view(std::forward(seq)));
+   return C(view.begin(), view.end(), std::forward(args)...);
+   ```
+ * Inserting elements as if by
+   ```cpp
+   auto container = C(std::forward(args)...);
+   flux::output_to(std::forward(seq), range_inserter);
+   return container;
+   ```
+   where `range_inserter` is `std::back_inserter(container)` if the container has a `push_back()` function, or `std::inserter(container, container.end())` otherwise. Will also attempt to call `container.reserve()` if possible to avoid reallocations during construction.
+
+If the sequence's element type is convertible to the container's value type but none of the above methods work, then compilation will fail.
+
+If the sequence's element type is itself a `sequence`, but it is *not* convertible to the container value type, then `flux::to<C>(seq, args)` is equivalent to
+
+```cpp
+flux::to<C>(flux::map(std::forward(seq), [](auto&& elem) {
+    flux::to<typename C::value_type>(std::forward(elem));
+}), std::forward(args)...);
+```
+
+That is, it will attempt to first convert each *inner* sequence to the container value type using `flux::to()` before proceeding as above.
+
+Equivalent to C++23 `std::ranges::to`.
+
+### Examples ###
+
+```cpp
+auto seq = flux::filter(std::array{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+                        [](int i) { return i % 2 == 0; });
+
+auto vec1 = flux::to<std::vector<int>>(seq); // Value type is given explicitly
+auto vec2 = flux::to<std::vector>(seq); // Uses CTAD to deduce T = int;
+static_assert(std::same_as<decltype(vec2), std::vector<int>>);
+
+
+// split_adaptor's element type is not a std::string...
+auto split_seq = flux::split("Chimes sing Sunday morn"sv, ' ');
+// ...but we can use flux::to() to do the conversion for us
+auto str_vec = split_seq.to<std::vector<std::string>>(split_seq);
 ```
 
 # `write_to` #
