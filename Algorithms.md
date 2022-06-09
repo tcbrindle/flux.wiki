@@ -307,9 +307,46 @@ auto seq = flux::from(std::vector{1, 2, 3, 4, 5})
 
 std::vector<int> out;
 
-seq.write_to(std::back_inserter(out));
+seq.output_to(std::back_inserter(out));
 
 assert(out == std::vector{2, 4, 6, 8, 10});
+```
+
+# `sort` #
+
+```cpp
+template <random_access_sequence Seq, typename Cmp = std::less<>>
+    requires bounded_sequence<Seq> &&
+             element_swappable_with<Seq, Seq> &&
+             std::predicate<Cmp&, element_t<Seq>, element_t<Seq>>
+auto sort(Seq&& seq, Cmp cmp = {}) -> void; // takes projection
+```
+
+Sorts the elements of `seq` in-place, using the comparator `cmp`.
+
+> Note `flux::sort()` is *unstable*: if two or more elements compare equal according to `cmp`, their relative order in the sorted sequence is unspecified.
+
+Equivalent to [`std::ranges::sort()`](https://en.cppreference.com/w/cpp/algorithm/ranges/sort).
+
+### Examples: ###
+
+```cpp
+auto vec1 = std::vector{5, 3, 4, 2, 1};
+flux::sort(vec1);
+assert((vec1 == std::vector{1, 2, 3, 4, 5}));
+
+struct CartoonCharacter { std::string first_name; std::string last_name; };
+auto characters = flux::from(std::vector<CartoonCharacter>{
+    { "Mickey", "Mouse" },
+    { "Daffy", "Duck" },
+    { "Bugs", "Bunny" }
+});
+// Sort using custom comparator:
+characters.sort([](CartoonCharacter const& lhs, CartoonCharacter const& rhs) {
+    return lhs.last_name < rhs.last_name;
+});
+// or with projection:
+characters.sort({}, &CartoonCharacter::last_name)
 ```
 
 # `swap_elements` #
