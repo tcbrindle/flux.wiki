@@ -52,6 +52,72 @@ flux::from(arr)
 assert(flux::equal(arr, std::array{5, 4, 3, 2, 1, 6, 7, 8, 9, 10}));
 ```
 
+# `cartesian_product` #
+
+```cpp
+template <adaptable_sequence Seq0, adaptable_sequence... Seqs>
+    requires multipass_sequence<Seqs...>
+auto cartesian_product(Seq0&& seq0, Seqs&&... seqs) -> lens auto;
+```
+
+Takes a pack of one or more sequences and returns a sequence whose element type is a tuple of the [*cartesian product*](https://en.wikipedia.org/wiki/Cartesian_product) of the elements of the source sequences. The total number of elements in the returned sequence is the product of the numbers of elements in the source sequences. All of the source sequences except the first must be multipass.
+
+The returned sequence is:
+ * multipass if the first source sequence is multipass
+ * bidirectional if all source sequences are bidirectional and bounded
+ * random-access if all source sequences are random-access and bounded
+ * bounded if the *first* source sequence is bounded
+ * sized if all source sequences are sized
+
+```cpp
+std::array<int, 2> arr{100, 200};
+std::vector<float> vec{10.0f, 20.0f};
+std::list<std::string> list{"1", "2"};
+
+auto prod = flux::cartesian_product(arr, vec, list);
+
+assert(prod.size() == 2 * 2 * 2);
+
+assert(flux::equal(prod, std::vector<std::tuple<int, float, std::string>>{
+    {100, 10.0f, "1"}, {100, 10.0f, "2"},
+    {100, 20.0f, "1"}, {100, 20.0f, "2"},
+    {200, 10.0f, "1"}, {200, 10.0f, "2"},
+    {200, 20.0f, "1"}, {200, 20.0f, "2"},
+}));
+```
+
+# `cartesian_product_with` #
+
+```cpp
+template <typename Func, adaptable_sequence Seq0, adaptable_sequence... Seqs>
+    requires regular_invocable<Func&, element_t<Seq0>, element_t<Seqs>...> &&
+             multipass_sequence<Seqs...>
+auto cartesian_product_with(Func func, Seq0&& seq0, Seqs&&... seqs) -> lens auto;
+```
+
+Takes `N` sequences and an `N`-ary function `func`, and returns the result of calling `func` with every combination of elements of the source sequences.
+
+Equivalent to
+
+```cpp
+cartesian_product(seq0, seqs...).map([&func](auto tuple) {
+    return std::apply(func, std::move(tuple));
+});
+```
+
+but avoids forming the intermediate tuple.
+
+```cpp
+auto sum = [](auto... args) { return (args + ...); };
+
+auto arr = std::array{100, 200};
+auto vec = std::vector{1, 2, 3};
+
+auto prod = flux::cartesian_product_with(sum, arr, vec);
+
+prod.write_to(std::cout); // prints [101, 102, 103, 201, 202, 203]
+```
+
 # `chain` #
 
 ```cpp
