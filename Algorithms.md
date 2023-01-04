@@ -5,6 +5,8 @@
 > * Except where noted, all functions are `constexpr`.
 > * Where a function is marked **takes projection(s)**, the function takes an optional extra projection argument for each corresponding sequence argument, defaulting to `std::identity{}`.
 
+
+
 # `all` #
 
 ```cpp
@@ -15,16 +17,33 @@ auto all(Seq&& seq, Pred pred) -> bool; // takes projection
 
 Takes a `sequence` and a predicate, and returns `true` if every element of the sequence satisfies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `false`) as soon as it finds an element which does not satisfy the predicate.
 
-Equivalent to `std::all_of()`.
+Returns `true` for an empty sequence.
 
-### Examples ###
+Equivalent to [`std::ranges::all_of`](https://en.cppreference.com/w/cpp/algorithm/ranges/all_any_none_of).
+
+**Parameters:**
+ * `seq` : A sequence
+ * `pred`: A callable which accepts a single argument of `seq`'s projected element type, and returns `bool`.
+
+**Returns:**
+ * `true` if `pred` returns true for every element of `seq`
+
+**Example:**
 
 ```cpp
+auto is_small = [](int i) { return i < 10; };
+
 std::vector<int> vec{1, 2, 3, 4, 5};
 
-bool b = flux::all(vec, [](int i) { return i < 10; });
-assert(b == true);
+// Check whether every element is small
+bool all_small = flux::all(vec, is_small);
+assert(all_small);
 ```
+
+**See also:**
+
+ * [`flux::any()`](#any)
+ * [`flux::none()`](#none)
 
 # `any` #
 
@@ -37,8 +56,6 @@ auto any(Seq&& seq, Pred pred) -> bool; // takes projection
 Takes a `sequence` and a predicate, and returns `true` if any element in the sequence satifies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `true`) as soon as it has found a satisfactory element.
 
 Equivalent to `std::any_of()`.
-
-### Examples ###
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5}
@@ -58,8 +75,6 @@ auto contains(Seq&& seq, Value const& value) -> bool; // takes projection
 Returns `true` if any element in `seq` compares equal to `value`. This algorithm is short-circuiting: it will stop iterating as soon as it has found an equal element.
 
 Equivalent to `std::ranges::contains()`.
-
-### Examples ###
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5};
@@ -89,8 +104,6 @@ Returns the number of elements in `seq` which compare equal to `value`.
 
 Equivalent to `std::count()`
 
-### Examples ###
-
 ```cpp
 // Overload 1
 std::istringstream iss = "1 2 3";
@@ -113,8 +126,6 @@ Returns the number of elements in the sequence for which the predicate returned 
 
 Equivalent to `std::count_if()`.
 
-### Examples ###
-
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
@@ -134,8 +145,6 @@ auto equal(Seq1&& seq1, Seq2&& seq2, Cmp cmp = {}) -> bool; // takes projections
 Returns `true` if `seq1` and `seq2` have the same number of elements and each corresponding pair of elements compares equal according to `cmp`.
 
 Equivalent to `std::equal()`.
-
-### Examples ###
 
 ```cpp
 std::vector<int> vec1{1, 2, 3, 4, 5};
@@ -161,8 +170,6 @@ for_each(seq, [&value](auto&& elem) {
 ```
 
 Equivalent to `std::fill()`.
-
-### Examples ###
 
 ```cpp
 std::vector<int> vec(5); // vec of size 5
