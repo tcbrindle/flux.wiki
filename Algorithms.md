@@ -5,13 +5,40 @@
 > * Except where noted, all functions are `constexpr`.
 > * Where a function is marked **takes projection(s)**, the function takes an optional extra projection argument for each corresponding sequence argument, defaulting to `std::identity{}`.
 
+<!--
+Doc template, copy-and-paste to the appropriate place and then fill in
 
-
-# `all` #
+# `fn_name()` #
 
 ```cpp
-template <sequence Seq, typename Pred>
-    requires predicate_for<Pred, Seq>
+/* signature goes here */
+```
+
+Description goes here
+
+**Parameters:**
+ * `seq`: A sequence
+ * `more`: Another param
+
+**Return value:**
+ * Description goes here
+
+**Example:**
+
+```cpp
+/* Quick demonstration of how to use the function */
+```
+
+**See also:**
+ * [`std::ranges::fn_name()`] + github link
+ * Other flux functions
+
+-->
+
+# `all()` #
+
+```cpp
+template <sequence Seq, predicate_for<Seq> Pred>
 auto all(Seq&& seq, Pred pred) -> bool; // takes projection
 ```
 
@@ -19,14 +46,12 @@ Takes a `sequence` and a predicate, and returns `true` if every element of the s
 
 Returns `true` for an empty sequence.
 
-Equivalent to [`std::ranges::all_of`](https://en.cppreference.com/w/cpp/algorithm/ranges/all_any_none_of).
-
 **Parameters:**
  * `seq` : A sequence
- * `pred`: A callable which accepts a single argument of `seq`'s projected element type, and returns `bool`.
+ * `pred`: A callable which accepts a single argument of `seq`'s (projected) element type and returns `bool`.
 
-**Returns:**
- * `true` if `pred` returns true for every element of `seq`
+**Return value:**
+ * `true` if `pred` returns `true` for every element of `seq`
 
 **Example:**
 
@@ -41,30 +66,108 @@ assert(all_small);
 ```
 
 **See also:**
-
+ * [`std::ranges::all_of`](https://en.cppreference.com/w/cpp/algorithm/ranges/all_any_none_of)
  * [`flux::any()`](#any)
  * [`flux::none()`](#none)
 
-# `any` #
+# `any()` #
 
 ```cpp
-template <sequence Seq, typename Pred>
-    requires predicate_for<Pred, Seq>
+template <sequence Seq, predicate_for<Seq> Pred>
 auto any(Seq&& seq, Pred pred) -> bool; // takes projection
 ```
 
 Takes a `sequence` and a predicate, and returns `true` if any element in the sequence satifies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `true`) as soon as it has found a satisfactory element.
 
-Equivalent to `std::any_of()`.
+Returns `false` for an empty sequence.
+
+**Parameters:**
+ * `seq` : A sequence
+ * `pred`: A callable which accepts a single argument of `seq`'s (projected) element type and returns `bool`.
+
+**Return value:**
+ * `true` if `pred` returns `true` for any element of `seq`
+
+**Example:**
 
 ```cpp
-std::vector<int> vec{1, 2, 3, 4, 5}
+auto is_even = [](int i) { return i % 2 == 0; };
 
-bool b = flux::any(vec, [](int i) { return i == 3; });
-assert(b == true);
+std::vector<int> vec{1, 3, 4, 5, 7, 9};
+
+bool b = flux::any(vec, is_even);
+assert(b == true); // There is an even element
 ```
 
-# `contains` #
+**See also:**
+ * [`std::ranges::any_of`](https://en.cppreference.com/w/cpp/algorithm/ranges/all_any_none_of)
+ * [`flux::all()`](#all)
+ * [`flux::none()`](#none)
+
+# `compare()` #
+
+```cpp
+template <sequence Seq1, sequence Seq2,
+          typename Cmp = std::compare_three_way>
+    requires /*see below*/
+auto compare(Seq1&& seq1, Seq2&& seq2, Cmp cmp = {}); // takes projections
+```
+
+Performs a lexicographical three-way comparison between the elements of `seq1` and `seq2`.
+
+> If you just want to know whether two sequences have the same elements, you should prefer [`equal()`](#equal).
+
+This function iterates over both sequences in lock-step, and compares each respective pair of elements using `cmp`. If the elements are not equivalent, then the result of the comparison is returned. Otherwise, the next pair of elements is compared, and so on.
+
+If the end of one of the sequences is reached, then:
+ * `less` is returned if the first sequence had fewer elements (was "less than") the second
+ * `greater` is returned if the second sequence had fewer elements (so the first sequence was "greater")
+ * Otherwise, all elements of both sequences were equivalent and so `equivalent` is returned
+
+**Requires:**
+
+The comparator `cmp` must return a value of one of the standard comparison categories, that is
+ * `std::strong_ordering`, or
+ * `std::weak_ordering`, or
+ * `std::partial_ordering`
+
+
+**Parameters:**
+ * `seq1`: The first sequence to compare
+ * `seq2`: The second sequence to compare
+ * `cmp`: A callable accepting two parameters of the respective (projected) element types of `seq1` and `seq2`, and returning a value of one of the standard comparison categories
+
+**Return value:**
+ * A value of the same comparison category as returned by `cmp`, indicating whether the first sequence is lexicographically *less than*, *greater than* or *equivalent to* the first, or if they are *unordered*.
+
+**Example:**
+
+```cpp
+std::vector<int> v1{1, 2, 3, 4, 5};
+std::vector<int> v2{1, 4, 9, 16, 25};
+
+// Result is std::strong_ordering because ints have a total order,
+// and less because 2 < 4
+assert(flux::compare(v1, v2) == std::strong_ordering::less);
+
+std::vector<int> v3{1, 2, 3, 4, 5};
+std::vector<int> v4{1, 2, 3};
+
+// All elements compare equal, but v3 has more elements and so
+// is greater than v4
+assert(flux::compare(v3, v4) == std::strong_ordering::greater);
+
+// Note that sequences containing NaNs are unordered
+std::vector<double> v5{1.0, 2.0, NAN, 4.0, 5.0};
+std::vector<double> v6{1,0, 2.0, 3.0, 4.0, 5.0};
+assert(flux::compare(v5, v6) == std::partial_ordering::unordered);
+```
+
+**See also:**
+ * [`std::lexicographical_compare_three_way()`](https://en.cppreference.com/w/cpp/algorithm/lexicographical_compare_three_way)
+ * [`flux::equal()`](#equal)
+
+# `contains()` #
 
 ```cpp
 template <sequence Seq, typename Value>
@@ -74,65 +177,134 @@ auto contains(Seq&& seq, Value const& value) -> bool; // takes projection
 
 Returns `true` if any element in `seq` compares equal to `value`. This algorithm is short-circuiting: it will stop iterating as soon as it has found an equal element.
 
-Equivalent to `std::ranges::contains()`.
+**Parameters:**
+ * `seq`: A sequence
+ * `value`: A value to search for
+
+**Return value:**
+ * `true` if any element in `seq` compares equal to `value`.
+
+**Example:**
 
 ```cpp
-std::vector<int> vec{1, 2, 3, 4, 5};
+std::vector<std::string> simpsons{
+    "Homer", "Marge", "Bart", "Lisa", "Maggie"
+};
 
-assert(flux::contains(vec, 3));
-assert(not flux::from(vec).contains(99));
+// Bart is a Simpson
+assert(flux::contains(simpsons, "Bart"));
+
+// Mr Burns is not a Simpson
+assert(not flux::contains(simpsons, "Mr Burns"));
 ```
 
-# `count` #
+**See also:**
+ * [`std::ranges::contains()`](https://en.cppreference.com/w/cpp/algorithm/ranges/contains)
+ * [`flux::find()`](#find)
+
+
+# `count()` [1] #
 
 ```cpp
 template <sequence Seq>
-auto count(Seq&& seq) -> distance_t<Seq>;
+auto count(Seq&& seq) -> distance_t;
 ```
 
-Returns the number of elements in the sequence. For a `sized_sequence`, equivalent to `flux::size(seq)`; otherwise, `count()` will iterate over the sequence, "using up" single-pass sequences.
+Returns the number of elements in the sequence. If `seq` is a `sized_sequence` then this is equivalent to `flux::size()`. Otherwise, `count()` will iterate over the sequence, "using up" single-pass sequences.
 
-Equivalent to `std::ranges::distance()`.
+**Parameters:**
+ * `seq`: A sequence
+
+**Return value:**
+ * The number of elements in `seq`
+
+**Example:**
+
+```cpp
+std::vector<int> vec{1, 2, 3};
+
+// std::vector is a sized_sequence, so this call is
+// equivalent to `flux::size(vec)` (and thus constant time)
+assert(flux::count(vec) == 3);
+
+// A filtered sequence is never sized, so this call will
+// iterate over each element
+auto filtered = flux::filter(std::move(vec), flux::pred::is_odd);
+assert(flux::count(filtered) == 2);
+
+// An istream sequence is single-pass and not sized, so counting
+// the elements will "use up" the sequence
+std::istringstream iss = "1 2 3";
+auto seq = flux::from_istream<int>(iss);
+assert(flux::count(seq) == 3);
+assert(flux::is_empty(seq)); // no more elements!
+```
+
+**See also:**
+ * [`std::ranges::distance()`](https://en.cppreference.com/w/cpp/iterator/ranges/distance)
+ * [`flux::count()` [2]](#count-2)
+
+# `count()` [2] #
 
 ```cpp
 template <sequence Seq, typename Value>
     requires std::equality_comparable_with<element_t<Seq>, Value const&>
-auto count(Seq&& seq, Value const& value) -> distance_t<Seq>; // takes projection
+auto count(Seq&& seq, Value const& value) -> distance_t; // takes projection
 ```
 
 Returns the number of elements in `seq` which compare equal to `value`.
 
-Equivalent to `std::count()`
+**Parameters:**
+ * `seq`: A sequence
+ * `value`: A value to search for in `seq`
+
+**Return value:**
+ * The number of elements of `seq` which compared equal to `value`.
+
+**Example:**
 
 ```cpp
-// Overload 1
-std::istringstream iss = "1 2 3";
-assert(flux::from_istream(iss).count() == 3);
-
-// Overload 2
 std::vector<int> vec{1, 2, 2, 2, 3, 4, 5};
 assert(flux::count(vec, 2) == 3);
 ```
+
+**See also:**
+ * [`std::ranges::count()`](https://en.cppreference.com/w/cpp/algorithm/ranges/count)
+ * [`flux::count()` [1]](#count-1)
+ * [`flux::count_if()`](#count_if)
 
 # `count_if` #
 
 ```cpp
 template <sequence Seq, typename Pred>
     requires predicate_for<Pred, Seq>
-auto count_if(Seq&& seq, Pred pred) -> distance_t<Seq>; // takes projection
+auto count_if(Seq&& seq, Pred pred) -> distance_t; // takes projection
 ```
 
 Returns the number of elements in the sequence for which the predicate returned `true`.
 
-Equivalent to `std::count_if()`.
+**Parameters:**
+ * `seq`: A sequence
+ * `pred`: A predicate accepting `seq`'s projected element type, indicating whether the element should be counted
+
+**Return value:**
+ * The number of elements for which `pred` returned `true`.
+
+**Examples:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
-auto less_than_five = [](int i) { return i < 5; };
+auto is_odd = [](int i) { return i % 2 != 0; }
 
-assert(flux::count_if(vec, less_than_five) == 4);
+assert(flux::count_if(vec, is_odd) == 5);
 ```
+
+**See also:**
+ * [`std::ranges::count_if()`](https://en.cppreference.com/w/cpp/algorithm/ranges/count)
+ * [`flux::count()` [2]](#count-2)
+ * [`flux::fold()`](#fold)
+
 
 # `equal` #
 
@@ -144,7 +316,10 @@ auto equal(Seq1&& seq1, Seq2&& seq2, Cmp cmp = {}) -> bool; // takes projections
 
 Returns `true` if `seq1` and `seq2` have the same number of elements and each corresponding pair of elements compares equal according to `cmp`.
 
-Equivalent to `std::equal()`.
+If `seq1` and `seq2` are both `sized_sequence`s and their sizes differ, then `equal()` immediately returns `false` and no comparisons are performed.
+
+Equivalent to `std::is_eq(flux::compare(seq1, seq2))`
+
 
 ```cpp
 std::vector<int> vec1{1, 2, 3, 4, 5};
@@ -192,7 +367,6 @@ Returns a cursor to the first element of `seq` which compares equal to `value`. 
 
 Equivalent to `std::find()`.
 
-### Examples ###
 
 ```cpp
 auto seq = flux::from(std::vector{1, 2, 3, 4, 5});
