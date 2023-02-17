@@ -8,7 +8,7 @@
 <!--
 Doc template, copy-and-paste to the appropriate place and then fill in
 
-# `fn_name()` #
+# `fn_name` #
 
 ```cpp
 /* signature goes here */
@@ -35,7 +35,7 @@ Description goes here
 
 -->
 
-# `all()` #
+# `all` #
 
 ```cpp
 template <sequence Seq, predicate_for<Seq> Pred>
@@ -45,6 +45,8 @@ auto all(Seq&& seq, Pred pred) -> bool; // takes projection
 Takes a `sequence` and a predicate, and returns `true` if every element of the sequence satisfies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `false`) as soon as it finds an element which does not satisfy the predicate.
 
 Returns `true` for an empty sequence.
+
+Equivalent to `is_last(seq, find_if_not(seq, pred))`.
 
 **Parameters:**
  * `seq` : A sequence
@@ -70,7 +72,7 @@ assert(all_small);
  * [`flux::any()`](#any)
  * [`flux::none()`](#none)
 
-# `any()` #
+# `any` #
 
 ```cpp
 template <sequence Seq, predicate_for<Seq> Pred>
@@ -80,6 +82,8 @@ auto any(Seq&& seq, Pred pred) -> bool; // takes projection
 Takes a `sequence` and a predicate, and returns `true` if any element in the sequence satifies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `true`) as soon as it has found a satisfactory element.
 
 Returns `false` for an empty sequence.
+
+Equivalent to `!is_last(seq, find_if(seq, pred))`.
 
 **Parameters:**
  * `seq` : A sequence
@@ -104,7 +108,7 @@ assert(b == true); // There is an even element
  * [`flux::all()`](#all)
  * [`flux::none()`](#none)
 
-# `compare()` #
+# `compare` #
 
 ```cpp
 template <sequence Seq1, sequence Seq2,
@@ -167,7 +171,7 @@ assert(flux::compare(v5, v6) == std::partial_ordering::unordered);
  * [`std::lexicographical_compare_three_way()`](https://en.cppreference.com/w/cpp/algorithm/lexicographical_compare_three_way)
  * [`flux::equal()`](#equal)
 
-# `contains()` #
+# `contains` #
 
 ```cpp
 template <sequence Seq, typename Value>
@@ -176,6 +180,8 @@ auto contains(Seq&& seq, Value const& value) -> bool; // takes projection
 ```
 
 Returns `true` if any element in `seq` compares equal to `value`. This algorithm is short-circuiting: it will stop iterating as soon as it has found an equal element.
+
+Equivalent to `!is_last(seq, find(seq, value))`.
 
 **Parameters:**
  * `seq`: A sequence
@@ -203,7 +209,7 @@ assert(not flux::contains(simpsons, "Mr Burns"));
  * [`flux::find()`](#find)
 
 
-# `count()` [1] #
+# `count` #
 
 ```cpp
 template <sequence Seq>
@@ -211,6 +217,16 @@ auto count(Seq&& seq) -> distance_t;
 ```
 
 Returns the number of elements in the sequence. If `seq` is a `sized_sequence` then this is equivalent to `flux::size()`. Otherwise, `count()` will iterate over the sequence, "using up" single-pass sequences.
+
+Equivalent to
+
+```cpp
+if constexpr (sized_sequence<Seq>) {
+    return size(seq);
+} else {
+    return count_if(seq, pred::true_);
+}
+```
 
 **Parameters:**
  * `seq`: A sequence
@@ -224,12 +240,12 @@ Returns the number of elements in the sequence. If `seq` is a `sized_sequence` t
 std::vector<int> vec{1, 2, 3};
 
 // std::vector is a sized_sequence, so this call is
-// equivalent to `flux::size(vec)` (and thus constant time)
+// equivalent to `flux::size(vec)` (and so constant time)
 assert(flux::count(vec) == 3);
 
 // A filtered sequence is never sized, so this call will
 // iterate over each element
-auto filtered = flux::filter(std::move(vec), flux::pred::is_odd);
+auto filtered = flux::filter(std::move(vec), flux::pred::odd);
 assert(flux::count(filtered) == 2);
 
 // An istream sequence is single-pass and not sized, so counting
@@ -242,21 +258,24 @@ assert(flux::is_empty(seq)); // no more elements!
 
 **See also:**
  * [`std::ranges::distance()`](https://en.cppreference.com/w/cpp/iterator/ranges/distance)
- * [`flux::count()` [2]](#count-2)
+ * [`flux::count_eq()`](#count_eq)
+ * [`flux::count_if()`](#count_if)
 
-# `count()` [2] #
+# `count_eq` #
 
 ```cpp
 template <sequence Seq, typename Value>
     requires std::equality_comparable_with<element_t<Seq>, Value const&>
-auto count(Seq&& seq, Value const& value) -> distance_t; // takes projection
+auto count_eq(Seq&& seq, Value const& value) -> distance_t; // takes projection
 ```
 
 Returns the number of elements in `seq` which compare equal to `value`.
 
+Equivalent to `count_if(seq, pred::eq(value))`.
+
 **Parameters:**
  * `seq`: A sequence
- * `value`: A value to search for in `seq`
+ * `value`: A value which is equality comparable with `Seq`'s (projected) element type
 
 **Return value:**
  * The number of elements of `seq` which compared equal to `value`.
@@ -265,12 +284,12 @@ Returns the number of elements in `seq` which compare equal to `value`.
 
 ```cpp
 std::vector<int> vec{1, 2, 2, 2, 3, 4, 5};
-assert(flux::count(vec, 2) == 3);
+assert(flux::count_eq(vec, 2) == 3);
 ```
 
 **See also:**
  * [`std::ranges::count()`](https://en.cppreference.com/w/cpp/algorithm/ranges/count)
- * [`flux::count()` [1]](#count-1)
+ * [`flux::count()`](#count)
  * [`flux::count_if()`](#count_if)
 
 # `count_if` #
@@ -302,7 +321,8 @@ assert(flux::count_if(vec, is_odd) == 5);
 
 **See also:**
  * [`std::ranges::count_if()`](https://en.cppreference.com/w/cpp/algorithm/ranges/count)
- * [`flux::count()` [2]](#count-2)
+ * [`flux::count()`](#count)
+ * [`flux::count_eq()`](#count_eq)
  * [`flux::fold()`](#fold)
 
 
@@ -318,15 +338,42 @@ Returns `true` if `seq1` and `seq2` have the same number of elements and each co
 
 If `seq1` and `seq2` are both `sized_sequence`s and their sizes differ, then `equal()` immediately returns `false` and no comparisons are performed.
 
-Equivalent to `std::is_eq(flux::compare(seq1, seq2))`
+Returns the same answer as `std::is_eq(flux::compare(seq1, seq2))`, but may be more efficient.
 
+**Parameters:**
+ * `seq1`: A sequence
+ * `seq2`: Another sequence
+ * `cmp`: An optional comparator, defaulting to `std::equal_to<>`
+
+**Return value:**
+ * `true` if `seq1` and `seq2` have the same number of elements, and each corresponding pair of elements compares equal according to `cmp`.
+
+**Example:**
 
 ```cpp
 std::vector<int> vec1{1, 2, 3, 4, 5};
-std::vector<float> vec2{1.f, 2.f, 3.f, 4.f, 5.f};
+std::list<int> list{1, 2, 3, 4, 5};
+assert(flux::equal(vec1, list));
 
-assert(flux::equal(vec1, vec2)); // int and float are comparable
+std::vector<int> vec2{1, 2, 3};
+// vec1 and vec2 are both sized_sequences with differing numbers of
+// elements, so equal() exits early with no comparisons perfomed
+assert(not flux::equal(vec1, vec2));
+
+auto filtered = flux::filter(std::move(vec2), flux::pred::true_);
+// A filtered sequence is never sized, so this time we need to perform
+// the comparisons. The second sequence runs out of elements before
+// the first, so they are not equal
+assert(not flux::equal(vec1, filtered));
+
+std::vector<float> vec3{1.f, 2.f, 3.f, 4.f, 5.f};
+// int and float are comparable using std::equal_to<>, so this call works fine
+assert(flux::equal(vec1, vec2));
 ```
+
+**See also:**
+ * [`std::ranges::equal()`](https://en.cppreference.com/w/cpp/algorithm/ranges/equal)
+ * [`flux::compare()`](#compare)
 
 # `fill` #
 
@@ -344,16 +391,23 @@ for_each(seq, [&value](auto&& elem) {
 });
 ```
 
-Equivalent to `std::fill()`.
+**Parameters:**
+ * `seq`: A mutable sequence whose element type is assignable from `Value const&`
+ * `value`: A value to assign to each element of `seq`.
+
+**Example:**
 
 ```cpp
-std::vector<int> vec(5); // vec of size 5
+// Create a vector of size 5, each element value-initialised to 0
+std::vector<int> vec(5);
 
-flux::fill(vec, 99); // fill vec with value 99
+flux::fill(vec, 99); // set each element to 99
 
 assert(flux::equal(vec, std::array{99, 99, 99, 99, 99}));
 ```
 
+**See also:**
+ * [`std::ranges::fill()`](https://en.cppreference.com/w/cpp/algorithm/ranges/fill)
 
 # `find` #
 
@@ -363,22 +417,34 @@ template <sequence Seq, typename Value>
 auto find(Seq&& seq, Value const& value) -> cursor_t<Seq>; // takes projection
 ```
 
-Returns a cursor to the first element of `seq` which compares equal to `value`. If no element compares equal, returns a past-the-end cursor. This algorithm is short-circuiting: it will stop iterating as soon as it finds a matching element.
+Performs a linear search over `seq` and returns a cursor to the first element which compares equal to `value`. If no element compares equal, returns a past-the-end cursor. This algorithm is short-circuiting: it will stop iterating as soon as it finds a matching element.
 
-Equivalent to `std::find()`.
+Equivalent to `find_if(seq, pred::eq(value))`.
 
+**Parameters:**
+ * `seq`: A sequence
+ * `more`: A value which is equality comparable with `Seq`'s (projected) element type
+
+**Return value:**
+ * Description goes here
+
+**Example:**
 
 ```cpp
-auto seq = flux::from(std::vector{1, 2, 3, 4, 5});
+auto seq = std::vector{1, 2, 3, 4, 5};
 
-auto cursor = seq.find(3);
+auto cursor = flux::find(seq);
 
-assert(not seq.is_last(cursor)); // We found an element
-assert(seq[cursor] == 3);
+assert(not flux::is_last(seq, cursor)); // We found an element
+assert(flux::read_at(seq, cursor) == 3);
 
-cursor = seq.find(99);
-assert(seq.is_last(cursor)); // No element is equal to 99
+cursor = flux::find(seq, 99);
+assert(flux::is_last(seq, cursor)); // No element is equal to 99
 ```
+
+**See also:**
+ * [`std::ranges::find()`](https://en.cppreference.com/w/cpp/algorithm/ranges/find)
+ * [`flux::find_if()`](#find_if)
 
 # `find_if` #
 
@@ -388,7 +454,38 @@ template <sequence Seq, typename Pred>
 auto find_if(Seq&& seq, Pred pred) -> cursor_t<Seq>; // takes projection
 ```
 
-Equivalent to `std::find_if()`.
+Performs a linear search over the elements of `seq` and returns a cursor to the first element for which `pred` returns true. Returns the past-the-end cursor if no element of `seq` satisfies the predicate.
+
+
+
+**Parameters:**
+ * `seq`: A sequence
+ * `pred`: Unary predicate accepting `seq`'s projected element type
+
+**Return value:**
+ * A cursor pointing to the first element of `seq` which satifies the predicate, or a past-the-end cursor
+
+**Example:**
+
+```cpp
+auto seq = std::vector{2, 3, 5, 7, 11};
+
+// Find the first odd number
+auto cur = flux::find_if(seq, flux::pred::odd);
+
+assert(not flux::is_last(seq, cur));
+assert(flux::read_at(seq, cur) == 3);
+
+// Find the first element greater than 100
+cur = flux::find_if(seq, flux::pred::gt(100));
+
+assert(flux::is_last(seq, cur)); // No such element, returns the past-the-end cursor
+```
+
+**See also:**
+ * [`std::ranges::find()`](https://en.cppreference.com/w/cpp/algorithm/ranges/find)
+ * [`flux::find()`](#find)
+ * [`flux::find_if_not()`](#find_if_not)
 
 # `find_if_not` #
 

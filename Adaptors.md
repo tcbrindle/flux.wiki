@@ -1,45 +1,175 @@
 
-# `bounds_checked` #
+> Note that the declarations below have been simplified for documentation purposes.
+>
+> * Adaptor functions take ownership of the sequences that are passed to them, and are documented below as taking such parameters by value. In actuality, lvalues of non-`trivially_copyable` types are rejected: if you want to pass a copy of a non-trivial sequence to an adaptor, make an explicit copy at the call site with e.g. `flux::copy()` or C++23 `auto{}`.
+> * Except where noted, adaptor functions are implemented using function objects, not function templates.
+> * Template parameters marked `/*not deduced*/` must be supplied by the caller; all other template parameters are deduced
+> * Except where noted, all functions are `constexpr`.
+
+
+<!--
+Doc template, copy-and-paste to the appropriate place and then fill in
+
+# `fn_name` #
 
 ```cpp
-template <adaptable_sequence Seq>
-auto bounds_checked(Seq&& seq) -> lens auto;
+/* signature goes here */
 ```
 
-Wraps the given sequence, returning a new adaptor which performs bounds checking when incrementing, decrementing or reading via a cursor. If a bounds check fails, throws an exception of type `std::out_of_bounds`. The returned sequence retains all the capabilities (random-access, sized etc) of the source sequence.
+Description goes here
+
+**Parameters:**
+ * `seq`: A sequence
+ * `more`: Another param
+
+**Return value:**
+ * Description goes here
+
+**Example:**
 
 ```cpp
-std::vector<int> vec{1, 2, 3};
-
-auto checked = flux::bounds_checked(vec);
-
-auto cur = checked.first(); // Okay
-int val = checked[cur]; // Okay, in-bounds
-
-cur = checked.last(); // Okay, past-the-end cursor
-try {
-    val = checked[cur]; // Error, out of bounds
-} catch(...) {}
-
-cur = checked.first(); // Okay
-
-try {
-    checked.dec(cur); // Error, decrement causes out-of-bounds cursor
-} catch(...) {}
+/* Quick demonstration of how to use the function */
 ```
+
+**See also:**
+ * [`std::ranges::fn_name()`] + github link
+ * Other flux functions
+
+-->
+
+# `adjacent` #
+
+```cpp
+template <distance_t N /*not deduced*/>
+    requires (N > 0)
+auto adjacent(multipass_sequence auto seq) -> multipass_sequence auto;
+```
+
+Given a compile-time size `N` and a multipass sequence `seq`, returns a new sequence which yields sliding windows of size `N` as an `N`-tuple of elements of `seq`. If `seq` has fewer than `N` elements, the adapted sequence will be empty.
+
+The returned sequence is always a `multipass_sequence`. It is also
+ * bidirectional when `seq` is bidirectional
+ * random-access when `seq` is random-access
+ * sized when `seq` is sized
+ * bounded when `seq` is *both* bounded and bidirectional
+
+The `slide()` adaptor is similar to `adjacent()`, but takes its window size as a run-time rather than a compile-time parameter, and returns length-`n` subsequences rather than tuples.
+
+Equivalent to
+
+```cpp
+zip(seq, drop(seq, 1), drop(seq, 2), ..., drop(seq, N-1));
+```
+
+**Template parameters:**
+ * `N`: The size of the sliding windows. Must be greater than zero.
+
+**Parameters:**
+ * `seq`: A multipass sequence
+
+**Return value:**
+ * A sequence adaptor whose element type is `std::tuple` of size `N`, or `std::pair` if `N == 2`.
+
+**Example:**
+
+```cpp
+std::vector vec{1, 2, 3, 4, 5};
+
+flux::sequence auto adj = flux::adjacent<3>(std::move(vec));
+
+for (auto [a, b, c] : adj) {
+    std::cout << a << ' ' << b << ' ' << c << '\n';
+}
+// prints
+// [1 2 3]
+// [2 3 4]
+// [3 4 5]
+```
+
+**See also:**
+ * [`std::views::adjacent`](https://en.cppreference.com/w/cpp/ranges/adjacent_view)
+ * [`flux::adjacent_map`](#adjacent_map)
+ * [`flux::pairwise`](#pairwise)
+ * [`flux::slide`](#slide)
+
+
+# `adjacent_map` #
+
+```cpp
+template <distance_t N /*not deduced*/,
+          multipass_sequence Seq, typename Func>
+    requires (N > 0) && /*see below*/
+auto adjacent_map(Seq seq, Func func) -> multipass_sequence auto;
+```
+
+Given a compile-time size `N` and an `N-ary` function `func`, returns a sequence adaptor whose elements are the result of calling `func` with the `N` elements of a sliding window over `seq`. If `seq` contains fewer than `N` elements, the resulting adapted sequence will be empty.
+
+The returned sequence is always a `multipass_sequence`. It is also
+ * bidirectional when `seq` is bidirectional
+ * random-access when `seq` is random-access
+ * sized when `seq` is sized
+ * bounded when `seq` is *both* bounded and bidirectional
+
+Equivalent to
+
+```cpp
+adjacent<N>(seq).map([&func](auto tuple) {
+    return std::apply(func, std::move(tuple));
+});
+```
+
+but avoids forming the intermediate tuple.
+
+**Template parameters:**
+ * `N`: The size of the sliding windows. Must be greater than zero.
+
+**Requires:**
+ * `std::regular_invocable<Func&, REPEAT<N>(element_t<Seq>)...>`, where `REPEAT<N>(T)` indicates `N` parameters of type `T`.
+
+**Parameters:**
+ * `seq`: A multipass sequence
+ * `func`: An `N`-ary function which will be applied to windows of elements of `seq`.
+
+**Return value:**
+ * A sequence adaptor whose element type is `std::tuple` of size `N`, or `std::pair` if `N == 2`.
+
+**Example:**
+
+```cpp
+std::vector vec{1, 2, 3, 4, 5};
+
+auto tuple_sum = [](auto... args) { return (args + ...); };
+
+auto sums = flux::adjacent_map<3>(std::move(vec), tuple_sum);
+
+sums.write_to(std::cout); // prints [6, 9, 12]
+```
+
+**See also:**
+ * [`std::views::adjacent_transform`](https://en.cppreference.com/w/cpp/ranges/adjacent_transform_view)
+ * [`flux::adjacent`](#adjacent)
+ * [`flux::pairwise_map`](#pairwise_map)
 
 # `cache_last` #
 
 ```cpp
-template <adaptable_sequence Seq>
+template <sequence Seq>
     requires bounded_sequence<Seq> ||
         (multipass_sequence<Seq> && not infinite_sequence<Seq>>)
-auto cache_last(Seq&& seq) -> lens auto;
+auto cache_last(Seq seq) -> sequence auto;
 ```
 
-The `cache_last` function is used to turn a non-bounded sequence into a `bounded_sequence`. The first time `last()` is called on the returned adaptor, it iterates through the sequence until it finds the cursor for which `is_last()` is true and caches it. It then returns the cached cursor on each subsequent call to `last()`, fulfilling the amortised `O(1)` requirement of the `bounded_sequence` concept. The returned sequence retains all the capabilities of the source sequence (bidirectional, random-access etc) in addition to being bounded.
+The `cache_last` function is used to turn a non-bounded sequence into a `bounded_sequence`. The first time `last()` is called on the returned adaptor, it iterates through the sequence until it finds the cursor for which `is_last()` is true and caches it. It then returns the cached cursor on each subsequent call to `last()`. The returned sequence retains all the capabilities of the source sequence (bidirectional, random-access etc) in addition to being bounded, but is never const-iterable.
 
-If passed a sequence which is already bounded, `cache_last(seq)` is equivalent to `from(seq)`.
+If passed a sequence which is already bounded, `cache_last(seq)` just returns its argument.
+
+**Parameters:**
+ * `seq`: A sequence, must be multipass if not already bounded.
+
+**Return value:**
+ * A new sequence yielding the same elements as `seq`
+
+**Example:**
 
 ```cpp
 std::array arr{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
@@ -52,12 +182,13 @@ flux::from(arr)
 assert(flux::equal(arr, std::array{5, 4, 3, 2, 1, 6, 7, 8, 9, 10}));
 ```
 
+**See also:**
+
+
 # `cartesian_product` #
 
 ```cpp
-template <adaptable_sequence Seq0, adaptable_sequence... Seqs>
-    requires multipass_sequence<Seqs...>
-auto cartesian_product(Seq0&& seq0, Seqs&&... seqs) -> lens auto;
+auto cartesian_product(sequence auto seq0, multipass_sequence auto... seqs) -> sequence auto;
 ```
 
 Takes a pack of one or more sequences and returns a sequence whose element type is a tuple of the [*cartesian product*](https://en.wikipedia.org/wiki/Cartesian_product) of the elements of the source sequences. The total number of elements in the returned sequence is the product of the numbers of elements in the source sequences. All of the source sequences except the first must be multipass.
@@ -68,6 +199,15 @@ The returned sequence is:
  * random-access if all source sequences are random-access and bounded
  * bounded if the *first* source sequence is bounded
  * sized if all source sequences are sized
+
+**Parameters:**
+ * `seq0`: A sequence, may be single-pass
+ * `seqs...`: A pack of zero or more multipass sequences
+
+**Return value:**
+ * A new sequence yielding the cartesian product of the elements of the source sequences
+
+**Example:**
 
 ```cpp
 std::array<int, 2> arr{100, 200};
@@ -86,16 +226,27 @@ assert(flux::equal(prod, std::vector<std::tuple<int, float, std::string>>{
 }));
 ```
 
+**See also:**
+ * [`flux::cartesian_product_with()`](#cartesian_product_with)
+
 # `cartesian_product_with` #
 
 ```cpp
-template <typename Func, adaptable_sequence Seq0, adaptable_sequence... Seqs>
-    requires regular_invocable<Func&, element_t<Seq0>, element_t<Seqs>...> &&
-             multipass_sequence<Seqs...>
-auto cartesian_product_with(Func func, Seq0&& seq0, Seqs&&... seqs) -> lens auto;
+template <typename Func, sequence Seq0, multipass_sequence... Seqs>
+    requires std::regular_invocable<Func&, element_t<Seq0>, element_t<Seqs>...>
+auto cartesian_product_with(Func func, Seq0 seq0, Seqs... seqs) -> sequence auto;
 ```
 
 Takes `N` sequences and an `N`-ary function `func`, and returns the result of calling `func` with every combination of elements of the source sequences.
+
+> Note that because this function takes a variadic number of sequences, `func` appears as the *first* parameter: that is, the argument order is different to most other adaptor functions.
+
+The returned sequence is:
+ * multipass if the first source sequence is multipass
+ * bidirectional if all source sequences are bidirectional and bounded
+ * random-access if all source sequences are random-access and bounded
+ * bounded if the *first* source sequence is bounded
+ * sized if all source sequences are sized
 
 Equivalent to
 
@@ -106,6 +257,16 @@ cartesian_product(seq0, seqs...).map([&func](auto tuple) {
 ```
 
 but avoids forming the intermediate tuple.
+
+**Parameters:**
+ * `func`: An `N`-ary function, where `N` is `(1 + sizeof...(seqs))`.
+ * `seq0`: A sequence, may be single-pass
+ * `seqs...`: A pack of zero or more multipass sequences
+
+**Return value:**
+ * A new sequence yielding the result of `func` applied the cartesian product of the elements of the source sequences
+
+**Example:**
 
 ```cpp
 auto sum = [](auto... args) { return (args + ...); };
@@ -118,19 +279,18 @@ auto prod = flux::cartesian_product_with(sum, arr, vec);
 prod.write_to(std::cout); // prints [101, 102, 103, 201, 202, 203]
 ```
 
+**See also:**
+ * [`flux::cartesian_product()`](#cartesian_product)
+
 # `chain` #
 
 ```cpp
-template <adaptable_sequence... Seqs>
+template <sequence Seq0, sequence... Seqs>
     requires /* see below */
-auto chain(Seqs&&... seqs) -> lens auto;
+auto chain(Seq0 seq0, Seqs... seqs) -> sequence auto;
 ```
 
-Takes a pack of one or more sequences and returns a new sequence adaptor which acts as the concatenation of all of the source sequences.
-
-Requires:
- * The source sequences have a common reference type to which all their element types are convertible. This is the element type of the returned adaptor
- * The source sequences have a common type to which all their value types are convertible. This is the value type of the returned adaptor.
+Takes a pack of one or more sequences and returns a new sequence adaptor which acts as the concatenation of all of the source sequences. The element type of the resulting sequence is the common reference type of the element types of the source sequences, and the value type is the common type of the value types of the sources.
 
 The returned adaptor is
  * A `multipass_sequence` if all source sequences are multipass
@@ -138,6 +298,19 @@ The returned adaptor is
  * A `random_access_sequence` if all source sequences are random-access and bounded
  * A `bounded_sequence` if the *last* source sequence is bounded
  * A `sized_sequence` if all source sequences are sized
+
+**Requires:**
+ * `std::common_reference_t<element_t<Seq0>, element_t<Seqs>...>` is valid, and the element type of every source sequence is convertible to this type
+ * `std::common_type_t<value_t<Seq0>, value_t<Seqs>...>` is valid, and the value type of every source sequence is convertible to this type
+
+**Parameters:**
+ * `seq0`: The first sequence to concatenate
+ * `seqs...`: Zero or more further sequences to concatenate
+
+**Return value:**
+ * A new sequence which acts as the concatenation of all the source sequences.
+
+**Example:**
 
 ```cpp
 std::vector vec{1, 2, 3};
@@ -152,16 +325,64 @@ assert(sz == 9);
 chained.write_to(std::cout); // Prints [1, 2, 3, 4, 5, 6, 7, 8, 9]
 ```
 
+**See also:**
+ * [`flux::flatten()`](#flatten)
+
+# `chunk` #
+
+```cpp
+auto chunk(sequence auto seq, std::integral auto chunk_sz) -> sequence auto;
+```
+
+Returns a new sequence which yields non-overlapping subsequences ("chunks") of size `chunk_sz`. The last chunk may have fewer than `chunk_sz` elements.
+
+The returned sequence will be multipass, bidirectional, random-access and sized when `seq` models the respective concepts. It is bounded when `seq` is bounded and either multipass (only) or both bidirectional and sized.
+
+**Parameters:**
+ * `seq`: A sequence to be chunked
+ * `chunk_sz`: The size of each chunk. Must be greater than zero.
+
+**Return value:**
+ * A new sequence which returns subsequences of `seq`
+
+**Example:**
+
+```cpp
+std::vector vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+auto chunked = flux::chunk(std::move(vec), 3);
+
+for (auto chunk : chunked) {
+    flux::write_to(chunk, std::cout);
+    std::cout << std::endl;
+}
+// prints
+// [1, 2, 3]
+// [4, 5, 6]
+// [7, 8, 9]
+// [10]
+```
+
+**See also:**
+ * [`std::views::chunk()`](https://en.cppreference.com/w/cpp/ranges/chunk_view)
+ * [`flux::chunk_by()`](#chunk_by)
+
 # `drop` #
 
 ```cpp
-template <adaptable_sequence Seq>
-auto drop(Seq&& seq, distance_t<Seq> count) -> lens auto;
+auto drop(sequence auto seq, std::integral auto count) -> sequence auto;
 ```
 
-If `seq` is random-access, returns a subsequence starting `count` elements from the front. Otherwise, returns an adaptor which skips the first `count` elements of `seq`.
+Returns a new sequence which skips the first `count` elements of `seq`. If `seq` contains fewer than `count` elements, the resulting sequence will be empty. The returned sequence retains the capabilities of `seq`, all the way up to `contiguous_sequence`.
 
-Equivalent to `std::views::drop`.
+**Parameters:**
+ * `seq`: A sequence
+ * `count`: The number of elements to drop. A negative value is treated as equivalent to dropping zero elements.
+
+**Return value:**
+ * A new sequence which skips over the first `count` elements of `seq`.
+
+**Example:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
@@ -171,17 +392,28 @@ auto dropped = flux::drop(vec, 3);
 dropped.write_to(std::cout); // Prints [4, 5, 6, 7, 8, 9, 10]
 ```
 
+**See also:**
+ * [`std::views::drop()`](https://en.cppreference.com/w/cpp/ranges/drop_view)
+ * [`flux::drop_while()`](#drop_while)
+
 # `drop_while` #
 
 ```cpp
-template <adaptable_sequence Seq, typename Pred>
+template <sequence Seq, typename Pred>
     requires std::predicate<Pred&, element_t<Seq>>
-auto drop_while(Seq&& seq, Pred pred) -> lens auto;
+auto drop_while(Seq seq, Pred pred) -> sequence auto;
 ```
 
-Returns an adaptor which skips element from the front of the sequence as long as `pred` returns `true`. Once `pred` returns false, the adaptor has done its job and the rest of the elements will be returned as normal.
+Returns an adaptor which skips elements from the front of the `seq` as long as `pred` returns `true`. Once `pred` returns false, the adaptor has done its job and the rest of the elements will be returned as normal.
 
-Equivalent to `std::views::drop`.
+**Parameters:**
+ * `seq`: A sequence
+ * `pred`: A unary predicate accepting `element_t<Seq>`
+
+**Return value:**
+ * A new sequence which skips elements from the front of `seq` for as long as `pred` returns `true`.
+
+**Example:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
@@ -192,13 +424,17 @@ dropped.write_to(std::cout); // Skips 1, 2, 3, 4
                              // Prints [5, 6, 7, 8, 9, 10]
 ```
 
+**See also:**
+ * [`std::views::drop_while()`](https://en.cppreference.com/w/cpp/ranges/drop_while_view)
+ * [`flux::drop()`](#drop)
+
 
 # `filter` #
 
 ```cpp
-template <adaptable_sequence Seq, typename Pred>
+template <sequence Seq, typename Pred>
     requires std::predicate<Pred&, element_t<Seq>&>
-auto filter(Seq&& seq, Pred pred) -> lens auto;
+auto filter(Seq seq, Pred pred) -> sequence auto;
 ```
 
 Returns an adapted sequence whose elements are those elements of the source sequence for which `pred` returns true.
@@ -218,9 +454,9 @@ filtered.write_to(std::cout); // Prints [2, 4, 6, 8, 10]
 # `map` #
 
 ```cpp
-template <adaptable_sequence Seq, typename Func>
+template <sequence Seq, typename Func>
     requires std::regular_invocable<Func&, element_t<Seq>>
-auto map(Seq&& seq, Func func) -> lens auto;
+auto map(Seq seq, Func func) -> sequence auto;
 ```
 
 Returns a sequence adaptor which calls `func` on the underlying sequence's element whenever it is read from. The returned sequence retains all the capabilities of the source sequence, up to random-access (that is, the returned sequence is never a `contiguous_sequence`).
@@ -238,10 +474,9 @@ mapped.write_to(std::cout); // Prints [1.1, 2.2, 3.3, 4.4, 5.5]
 # `reverse` #
 
 ```cpp
-template <adaptable_sequence Seq>
-    requires bidirectional_sequence<Seq> &&
-             bounded_sequence<Seq>
-auto reverse(Seq&& seq) -> lens auto;
+template <bidirectional_sequence Seq>
+    requires bounded_sequence<Seq>
+auto reverse(Seq seq) -> bidirectional_sequence auto;
 ```
 
 Returns a sequence adaptor which iterates through the elements of `seq` in reverse order. The returned adaptor is random_access if `Seq` is a `random_access_sequence`, and a sized if `Seq` is a `sized_sequence`.
@@ -259,15 +494,12 @@ reversed.write_to(std::cout); // Prints [5, 4, 3, 2, 1]
 # `split` #
 
 ```cpp
-template <adaptable_sequence Seq, adaptable_sequence Pattern>
-    requires multipass_sequence<Seq> &&
-             multipass_sequence<Pattern> &&
-             std::equality_comparable_with<element_t<Seq>, element_t<Pattern>>
-auto split(Seq&& seq, Pattern&& pattern) -> lens auto;
+template <multipass_sequence Seq, multipass_sequence Pattern>
+    requires std::equality_comparable_with<element_t<Seq>, element_t<Pattern>>
+auto split(Seq seq, Pattern pattern) -> sequence auto;
 
-template <adaptable_sequence Seq>
-    requires multipass_sequence<Seq>
-auto split(Seq&& seq, value_t<Seq> delim) -> lens auto;
+template <multipass_sequence Seq>
+auto split(Seq seq, value_t<Seq> delim) -> sequence auto;
 ```
 
 Equivalent to `std::views::split`.
@@ -290,8 +522,7 @@ assert(flux::equal(seq2, std::array{"The"sv, "quick"sv, "brown"sv, "fox"sv}));
 # `take` #
 
 ```cpp
-template <adaptable_sequence Seq>
-auto take(Seq&& seq, distance_t<Seq> count) -> lens auto;
+auto take(sequence auto seq, std::integral auto count) -> sequence auto;
 ```
 
 Returns a sequence adaptor which returns at most `count` elements from the underlying sequence.
@@ -307,9 +538,9 @@ flux::take(vec, 3).write_to(std::cout); // Prints [1, 2, 3]
 # `take_while` #
 
 ```cpp
-template <adaptable_sequence Seq, typename Pred>
+template <sequence Seq, typename Pred>
     requires std::predicate<Pred&, element_t<Seq>>
-auto take_while(Seq&& seq, Pred pred) -> lens auto;
+auto take_while(Seq seq, Pred pred) -> sequence auto;
 ```
 
 Equivalent to `std::views::take_while`.
@@ -325,8 +556,8 @@ taken.write_to(std::cout); // Prints [1, 2, 3, 4, 5]
 # `zip` #
 
 ```cpp
-template <adaptable_sequence... Seqs>
-auto zip(Seqs&&... seqs) -> lens auto;
+template <sequence... Seqs>
+auto zip(Seqs... seqs) -> sequence auto;
 ```
 
 Given one or more sequences, `zip` returns an adaptor which iterates the underlying sequences in lock-step, returning a pair or tuple of elements from the underlying sequences when read. The adapted sequence is exhausted when any of the underlying sequences is exhausted.
