@@ -309,7 +309,7 @@ Returns the number of elements in the sequence for which the predicate returned 
 **Return value:**
  * The number of elements for which `pred` returned `true`.
 
-**Examples:**
+**Example:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
@@ -487,15 +487,45 @@ assert(flux::is_last(seq, cur)); // No such element, returns the past-the-end cu
  * [`flux::find()`](#find)
  * [`flux::find_if_not()`](#find_if_not)
 
-# `find_if_not` #
+# `fold` #
 
 ```cpp
-template <sequence Seq, typename Pred>
-    requires predicate_for<Pred, Seq>
-auto find_if_not(Seq&& seq, Pred pred) -> cursor_t<Seq>; // takes projection
+template <typename Seq, typename Func, typename Init>
+using fold_result_t = std::decay_t<std::invoke_result_t<Func&, Init, element_t<Seq>>>;
+
+template <sequence Seq, typename Func, typename Init = value_t<Seq>>
+    requires /*see below*/
+auto fold(Seq&& seq, Func func, Init init = {}) -> fold_result_t<Seq, Func, Init>
 ```
 
-Equivalent to `std::find_if_not()`.
+**Requires:**
+ * Let `R` be `fold_result_t<Seq, Func, Init>`. The `requires` clause is equivalent to
+   ```cpp
+    std::invocable<Func&, R, element_t<Seq>> &&
+    std::convertible_to<Init, R> &&
+    std::assignable_from<R&, std::invoke_result_t<Func&, R, element_t<Seq>>>;
+   ```
+
+**Parameters:**
+ * `seq`:
+ * `func`:
+ * `init`:
+
+**Return value:**
+
+**Example:**
+
+**See also:**
+
+# `fold_first` #
+
+```cpp
+template <sequence Seq, typename Func>
+    requires std::regular_invocable<Func&, value_t<Seq>, element_t<Seq>> &&
+             std::assignable_from<value_t<Seq>&,
+                                  std::invoke_result_t<Func&, value_t<Seq>, element_t<Seq>>>
+auto fold_first(Seq&& seq, Func func) -> optional<value_t<Seq>>;
+```
 
 # `for_each` #
 
@@ -504,8 +534,6 @@ template <sequence Seq, typename Func>
     requires std::invocable<Func&, element_t<Seq>>
 auto for_each(Seq&& seq, Func func) -> Func; // takes projection
 ```
-
-Equivalent to `std::for_each()`.
 
 # `for_each_while` #
 
@@ -525,9 +553,7 @@ template <bidirectional_sequence Seq>
 auto inplace_reverse(Seq&& seq) -> void;
 ```
 
-Equivalent to `std::reverse()`.
-
-### Examples ###
+**Example:**
 
 ```cpp
 auto seq = flux::from(std::vector{1, 2, 3, 4, 5});
@@ -535,6 +561,36 @@ auto seq = flux::from(std::vector{1, 2, 3, 4, 5});
 seq.inplace_reverse();
 
 assert(vec == std::vector{5, 4, 3, 2, 1});
+```
+
+# `max` #
+
+```cpp
+template <sequence Seq, typename Cmp = std::ranges::less>
+    requires std::predicate<Cmp, value_t<Seq>, element_t<Seq>>
+auto max(Seq&& seq, Cmp cmp = {}) -> optional<value_t<Seq>>; // takes projection
+```
+
+# `min` #
+
+```cpp
+template <sequence Seq, typename Cmp = std::ranges::less>
+    requires std::predicate<Cmp, value_t<Seq>, element_t<Seq>>
+auto min(Seq&& seq, Cmp cmp = {}) -> optional<value_t<Seq>>; // takes projection
+```
+
+# `minmax` #
+
+```cpp
+template <sequence Seq>
+struct minmax_result {
+    value_t<Seq> min;
+    value_t<Seq> max;
+};
+
+template <sequence Seq, typename Cmp = std::ranges::less>
+    requires std::predicate<Cmp, value_t<Seq>, element_t<Seq>>
+auto minmax(Seq&& seq, Cmp cmp = {}) -> optional<minmax_result<Seq>>; // takes projection
 ```
 
 # `none` #
@@ -547,9 +603,7 @@ auto none(Seq&& seq, Pred pred) -> bool; // takes projection
 
 Takes a `sequence` and a predicate, and returns `true` if no element of the sequence satisfies the predicate. This algorithm is short-circuiting: it will stop iterating (returning `false`) as soon as it finds an element which *does* satisfy the predicate.
 
-Equivalent to `std::none_of()`.
-
-### Examples ###
+**Example:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5};
@@ -575,9 +629,7 @@ for_each(seq, [&iter](auto&& elem) {
 });
 ```
 
-Equivalent to `std::copy()`.
-
-### Examples ###
+**Example:**
 
 ```cpp
 auto seq = flux::from(std::vector{1, 2, 3, 4, 5})
@@ -588,6 +640,24 @@ std::vector<int> out;
 seq.output_to(std::back_inserter(out));
 
 assert(out == std::vector{2, 4, 6, 8, 10});
+```
+
+# `product` #
+
+```cpp
+template <sequence Seq>
+    requires /*foldable*/<Seq, std::multiplies<>, value_t<Seq>> &&
+             requires { value_t<Seq>(1); }
+auto product(sequence auto&& seq) -> value_t<Seq>;
+```
+
+# `search` #
+
+```cpp
+template <multipass_sequence Haystack, multipass_sequence Needle,
+          typename Cmp = std::ranges::equal_to>
+    requires std::predicate<Cmp&, element_t<Haystack>, element_t<Needle>>
+auto search(Haystack&& h, Needle&& n, Cmp cmp = {}) -> bounds_t<Haystack>;
 ```
 
 # `sort` #
@@ -604,9 +674,8 @@ Sorts the elements of `seq` in-place, using the comparator `cmp`.
 
 > Note `flux::sort()` is *unstable*: if two or more elements compare equal according to `cmp`, their relative order in the sorted sequence is unspecified.
 
-Equivalent to [`std::ranges::sort()`](https://en.cppreference.com/w/cpp/algorithm/ranges/sort).
 
-### Examples: ###
+**Example:**
 
 ```cpp
 auto vec1 = std::vector{5, 3, 4, 2, 1};
@@ -627,6 +696,18 @@ characters.sort([](CartoonCharacter const& lhs, CartoonCharacter const& rhs) {
 characters.sort({}, &CartoonCharacter::last_name)
 ```
 
+**See also:**
+ * [`std::ranges::sort()`](https://en.cppreference.com/w/cpp/algorithm/ranges/sort)
+
+# `sum` #
+
+```cpp
+template <sequence Seq>
+    requires /*foldable*/<Seq, std::plus<>, value_t<Seq>> &&
+             requires { value_t<Seq>(0); }
+auto sum(Seq&& seq) -> value_t<Seq>;
+```
+
 # `swap_elements` #
 
 ```cpp
@@ -637,9 +718,7 @@ auto swap_elements(Seq1&& seq1, Seq2&& seq2) -> void;
 
 Swaps the first `N` elements of `seq1` and `seq2`, where `N` is `min(count(seq1), count(seq2))` (except that it does only a single pass over the sequences).
 
-Equivalent to `std::swap_ranges()`.
-
-### Examples ###
+**Example:**
 
 ```cpp
 auto vec1 = std::vector{1, 2, 3, 4, 5};
@@ -702,9 +781,7 @@ flux::to<C>(flux::map(std::forward(seq), [](auto&& elem) {
 
 That is, it will attempt to first convert each *inner* sequence to the container value type using `flux::to()` before proceeding as above.
 
-Equivalent to C++23 `std::ranges::to`.
-
-### Examples ###
+**Example:**
 
 ```cpp
 auto seq = flux::filter(std::array{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
@@ -734,7 +811,7 @@ Pretty-prints the elements of `seq` to the output stream `os`. If the element ty
 
 Returns a reference to the given `ostream`.
 
-### Examples ###
+**Example:**
 
 ```cpp
 std::vector<std::vector<int>> vec_of_vecs{

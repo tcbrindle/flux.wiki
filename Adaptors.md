@@ -87,7 +87,7 @@ for (auto [a, b, c] : adj) {
 ```
 
 **See also:**
- * [`std::views::adjacent`](https://en.cppreference.com/w/cpp/ranges/adjacent_view)
+ * [`std::views::adjacent`](https://en.cppreference.com/w/cpp/ranges/adjacent_view) (C++23)
  * [`flux::adjacent_map`](#adjacent_map)
  * [`flux::pairwise`](#pairwise)
  * [`flux::slide`](#slide)
@@ -124,7 +124,8 @@ but avoids forming the intermediate tuple.
  * `N`: The size of the sliding windows. Must be greater than zero.
 
 **Requires:**
- * `std::regular_invocable<Func&, REPEAT<N>(element_t<Seq>)...>`, where `REPEAT<N>(T)` indicates `N` parameters of type `T`.
+ * `std::regular_invocable<Func&, REPEAT<N>(element_t<Seq>)...>`, where `REPEAT<N>(T)` indicates `N` parameters of type `T`
+ * `std::invoke_result_t<Func&, REPEAT<N>(element_t<Seq>)...>` is not `void`
 
 **Parameters:**
  * `seq`: A multipass sequence
@@ -146,7 +147,7 @@ sums.write_to(std::cout); // prints [6, 9, 12]
 ```
 
 **See also:**
- * [`std::views::adjacent_transform`](https://en.cppreference.com/w/cpp/ranges/adjacent_transform_view)
+ * [`std::views::adjacent_transform`](https://en.cppreference.com/w/cpp/ranges/adjacent_transform_view) (C++23)
  * [`flux::adjacent`](#adjacent)
  * [`flux::pairwise_map`](#pairwise_map)
 
@@ -181,8 +182,6 @@ flux::from(arr)
 
 assert(flux::equal(arr, std::array{5, 4, 3, 2, 1, 6, 7, 8, 9, 10}));
 ```
-
-**See also:**
 
 
 # `cartesian_product` #
@@ -343,7 +342,7 @@ The returned sequence will be multipass, bidirectional, random-access and sized 
  * `chunk_sz`: The size of each chunk. Must be greater than zero.
 
 **Return value:**
- * A new sequence which returns subsequences of `seq`
+ * A new sequence which yields subsequences of `seq`
 
 **Example:**
 
@@ -364,8 +363,44 @@ for (auto chunk : chunked) {
 ```
 
 **See also:**
- * [`std::views::chunk()`](https://en.cppreference.com/w/cpp/ranges/chunk_view)
+ * [`std::views::chunk()`](https://en.cppreference.com/w/cpp/ranges/chunk_view) (C++23)
  * [`flux::chunk_by()`](#chunk_by)
+
+# `chunk_by` #
+
+```cpp
+template <multipass_sequence Seq, typename Pred>
+    requires std::predicate<Pred, element_t<Seq>, element_t<Seq>>
+auto chunk_by(Seq seq, Pred pred) -> multipass_sequence auto
+```
+
+Takes a multipass sequence and a binary predicate, and returns an adaptor that splits `seq` into non-overlapping subsequences ("chunks"). The adaptor compares consecutive pairs of elements from the underlying sequence, and starts a new chunk when `pred` returns `false`.
+
+The returned adaptor is always a `multipass_sequence`. It is also be a `bidirectional_sequence` and a `bounded_sequence` when the underlying sequence models these concepts.
+
+**Parameters:**
+ * `seq`: A sequence to be chunked
+ * `pred`: A binary predicate comparing elements of `seq`. Will start a new chunk when `pred` returns `false`.
+
+**Return value:**
+ * A new sequence which yields subsequences of `seq`
+
+**Example:**
+
+```cpp
+auto vec = std::vector{1, 2, 3, 1, 2, 3, 3, 3, 1, 2, 3};
+
+// split vec into chunks, starting a new chunk when consective elements are not less-than
+auto chunked = flux::chunk_by(std::move(vec), std::less<>{});
+
+chunked.write_to(std::cout);
+// prints [[1, 2, 3], [1, 2, 3], [3], [3], [1, 2, 3]]
+```
+
+**See also:**
+ * [`std::views::chunk_by()`](https://en.cppreference.com/w/cpp/ranges/chunk_by_view) (C++23)
+ * [`flux::chunk()`](#chunk)
+ * [`flux::split()`](#split)
 
 # `drop` #
 
@@ -433,15 +468,22 @@ dropped.write_to(std::cout); // Skips 1, 2, 3, 4
 
 ```cpp
 template <sequence Seq, typename Pred>
-    requires std::predicate<Pred&, element_t<Seq>&>
+    requires std::predicate<Pred, element_t<Seq>&>
 auto filter(Seq seq, Pred pred) -> sequence auto;
 ```
 
 Returns an adapted sequence whose elements are those elements of the source sequence for which `pred` returns true.
 
-The returned sequence is a `multipass_sequence` if `seq` is multipass, `bidirectional` if `seq` is bidirectional, and `bounded` if `seq` is bounded.
+The returned adaptor models `multipass_sequence`, `bidirectional_sequence` and `bounded_sequence` when `Seq` models these concepts.
 
-Equivalent to `std::views::filter`.
+**Parameters:**
+ * seq: A sequence to be filtered
+ * pred: A unary predicate accepting `seq`'s element type. Elements for which `pred` returns `false` are dropped from the adapted sequence
+
+**Return value:**
+ * A sequence adaptor which yields those elements of `seq` for which `pred` returns `true`.
+
+**Example:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
@@ -451,25 +493,184 @@ auto filtered = flux::filter(vec, [](int i) { return i % 2 == 0; });
 filtered.write_to(std::cout); // Prints [2, 4, 6, 8, 10]
 ```
 
+**See also:**
+ * [`std::views::filter()`](https://en.cppreference.com/w/cpp/ranges/filter_view)
+
+# `flatten` #
+
+```cpp
+template <sequence Seq>
+    requires sequence<element_t<Seq>>
+auto flatten(Seq seq) -> sequence auto;
+```
+
+Takes a sequence-of-sequences and returns a new sequence whose elements are the logical concatenation of the elements of the inner sequences, effectively "flattening" one level of a nested structure.
+
+The returned sequence is single-pass only unless both of the following are true:
+
+ * `Seq` is a `multipass_sequence`
+ * `element_t<Seq>` is an lvalue reference to a `multipass_sequence`
+
+In this case, the returned sequence will be multipass, and will be bounded if `Seq` is bounded. It will also be a `bidirectional_sequence` if both `Seq` and `element_t<Seq>` are `bidirectional_sequence`s.
+
+
+
+**Parameters:**
+ * `seq`: A sequence-of-sequences to be flattened
+
+**Return value:**
+ * An adapted sequence which yields the elements from the inner sequences of `seq`.
+
+**Example:**
+
+```cpp
+{
+    std::vector<std::vector<int>> vec_of_vecs{
+        {1, 2, 3},
+        {4, 5, 6},
+        {7, 8, 9}
+    };
+
+    auto flattened = flux::flatten(std::move(vec));
+
+    assert(flux::equal(flattened, std::array{1, 2, 3, 4, 5, 6, 7, 8, 9}));
+
+    // The "outer" vector-of-vectors and the "inner" vector<int>s are
+    // both bidir and bounded, so the adapted sequence is bidir and bounded
+    auto flattened_then_reversed = flux::reverse(std::move(flattened));
+
+    assert(flux::equal(flattened_then_reversed,
+                       std::array{9, 8, 7, 6, 5, 4, 3, 2, 1}));
+}
+
+{
+    std::vector lengths{1, 2, 3};
+
+    auto generate_strings = flux::map(std::move(lengths), [](int len) {
+        return std::string(len, 'a');
+    });
+
+    // generate_strings is a random-access sequence whose inner sequence type
+    // (std::string) is also a random-access sequence.
+    using G = decltype(generate_strings);
+    static_assert(flux::random_access_sequence<G>);
+    static_assert(flux::random_access_sequence<element_t<G>>);
+
+    // However, because the inner type is an rvalue (the strings are generated
+    // "on the fly"), the flattened sequence is single-pass only
+    auto flattened = flux::flatten(std::move(generate_strings));
+
+    static_assert(not flux::multipass_sequence<decltype(flattened)>);
+
+    auto out = flattened.to<std::string>();
+
+    assert(out == "aaaaaa");
+}
+```
+
+**See also:**
+ * [`std::views::join()`](https://en.cppreference.com/w/cpp/ranges/join_view)
+ * [`flux::chain()`](#chain)
+
 # `map` #
 
 ```cpp
 template <sequence Seq, typename Func>
-    requires std::regular_invocable<Func&, element_t<Seq>>
+    requires std::regular_invocable<Func&, element_t<Seq>> &&
+             /*can-reference*/(std::invoke_result_t<Func&, element_t<Seq>>)
 auto map(Seq seq, Func func) -> sequence auto;
 ```
 
-Returns a sequence adaptor which calls `func` on the underlying sequence's element whenever it is read from. The returned sequence retains all the capabilities of the source sequence, up to random-access (that is, the returned sequence is never a `contiguous_sequence`).
+Returns a sequence adaptor which calls `func` on the underlying sequence's element whenever it is read from. This takes a sequence of `T`s and transforms it into a sequence of `U`s, where `U` is the return type of `func`.
 
-Equivalent to `std::views::transform`.
+The returned sequence retains all the capabilities of the source sequence, up to random-access (that is, the returned sequence is never a `contiguous_sequence`).
+
+**Parameters:**
+ * `seq`: A sequence
+ * `func`: A unary callable accepting `element_t<Seq>`. The element type of the adapted sequence will be the return type of `func`, which must not be `void`.
+
+**Return value:**
+ * A sequence yielding elements of type `M`, where `M` is the return type of `func`.
+
+**Example:**
 
 ```cpp
 std::vector<int> vec{1, 2, 3, 4, 5};
 
-auto mapped = flux::map(vec, [](int i) { return 1.1 * i; });
+auto mapped = flux::map(std::move(vec), [](int i) { return 1.1 * i; });
 
 mapped.write_to(std::cout); // Prints [1.1, 2.2, 3.3, 4.4, 5.5]
 ```
+
+**See also:**
+ * [`std::views::transform()`](https://en.cppreference.com/w/cpp/ranges/transform_view)
+
+# `pairwise` #
+
+```cpp
+auto pairwise(multipass_sequence auto seq) -> multipass_sequence auto;
+```
+
+Returns an adaptor which yields pairs of elements of `seq`. It is an alias for `adjacent<2>`: see [its documentation](#adjacent) for more details.
+
+**Parameters:**
+ * `seq`: A multipass sequence
+
+**Return value:**
+ * A sequence yielding pairs of elements of `seq`
+
+**Example:**
+
+```cpp
+std::array arr{1, 2, 3, 4, 5};
+
+for (auto [a, b] : flux::pairwise(arr)) {
+    std::cout << a << ' ' << b << '\n'
+}
+// Prints:
+// 1 2
+// 2 3
+// 3 4
+// 4 5
+```
+
+**See also:**
+ * [`std::views::pairwise()`](https://en.cppreference.com/w/cpp/ranges/adjacent_view) (C++23)
+ * [`flux::adjacent<N>()`](#adjacent)
+ * [`flux::pairwise_map()`](#pairwise_map)
+
+# `pairwise_map()` #
+
+```cpp
+template <multipass_sequence Seq, typename Func>
+    requires std::regular_invocable<Func&, element_t<Seq>, element_t<Seq>> &&
+             /*can-reference*/<std::invoke_result_t<Func&, element_t<Seq>, element_t<Seq>>>
+auto pairwise_map(Seq seq, Func func) -> multipass_sequence auto;
+```
+
+Returns an adaptor which yields the result of `func` applied to pairs of elements of `seq`. It is an alias for `adjacent_map<2>()`: see [its documentation](#adjacent_map) for more details.
+
+**Parameters:**
+ * `seq`: A multipass sequence
+ * `func`: A callable accepting two parameters each of type `element_t<Seq>`
+
+**Return value:**
+ * A sequence whose elements are the result of applying `func` to consecutive pairs of elements of `seq`
+
+**Example:**
+
+```cpp
+auto pair_sum = [](auto pair) { return pair.first + pair.second; };
+
+auto seq = flux::pairwise_map(std::array{1, 2, 3, 4, 5}, pair_sum);
+
+assert(flux::equal(seq, std::array{3, 5, 7, 9}));
+```
+
+**See also:**
+ * [`std::views::pairwise_transform()`](https://en.cppreference.com/w/cpp/ranges/adjacent_transform_view) (C++23)
+ * [`flux::adjacent_map<N>()`](#adjacent_map)
+ * [`flux::pairwise()`](#pairwise)
 
 # `reverse` #
 
@@ -479,17 +680,120 @@ template <bidirectional_sequence Seq>
 auto reverse(Seq seq) -> bidirectional_sequence auto;
 ```
 
-Returns a sequence adaptor which iterates through the elements of `seq` in reverse order. The returned adaptor is random_access if `Seq` is a `random_access_sequence`, and a sized if `Seq` is a `sized_sequence`.
+Returns a sequence adaptor which iterates through the elements of `seq` in reverse order.
 
-Equivalent to `std::views::reverse`.
+The returned adaptor is always bounded and bidirectional. It is additionally a `random_access_sequence` and a `sized_sequence` when `Seq` models these concepts.
+
+**Parameters:**
+ * `seq`: A bidirectional, bounded sequence to be iterated in reverse order
+
+**Return value:**
+ * An adaptor which yields the elements of `seq` in reverse order
+
+**Example:**
 
 ```cpp
-std::vector<int> vec{1, 2, 3, 4, 5};
+std::array arr{1, 2, 3, 4, 5};
 
-auto reversed = flux::reverse(vec);
+auto reversed = flux::reverse(arr);
 
 reversed.write_to(std::cout); // Prints [5, 4, 3, 2, 1]
 ```
+
+**See also:**
+ * [`std::views::reverse()`](https://en.cppreference.com/w/cpp/ranges/reverse_view)
+
+# `slide` #
+
+```cpp
+auto slide(multipass_sequence auto seq, std::integral auto win_sz) -> multipass_sequence auto;
+```
+
+Returns a new sequence whose Nth element is a subsequence starting from element N of `seq` and containing `win_sz` elements. That is, the returned adaptor passes a *sliding window* of size `win_sz` over `seq`.
+
+The returned sequence is always multipass. It is additionally bidirectional, random-access, bounded and sized when `decltype(seq)` models the respective concepts.
+
+The `adjacent<N>()` adaptor is similar to `slide()`, but takes its window size as a template parameter and returns N-tuples of elements of the input rather than subsequences.
+
+**Parameters:**
+ * `seq`: A multipass sequence
+ * `win_sz`: The size of the sliding window
+
+**Return value:**
+ * A sequence adaptor yielding `win_sz`-length subsequences of `seq`
+
+**Example:**
+
+```cpp
+{
+    std::array arr{1, 2, 3, 4, 5};
+
+    for (flux::sequence auto win : flux::slide(arr, 3)) {
+        flux::write_to(win, std::cout);
+        std::cout << std::endl;
+    }
+    // Prints:
+    // [1, 2, 3]
+    // [2, 3, 4]
+    // [3, 4, 5]
+}
+
+{
+    flux::slide(std::array{1, 2, 3, 4, 5}, 3) // windows of size 3
+       .map(flux::sum)                        // sum each window
+       .write_to(std::cout);                  // print the result
+
+    // Prints [6, 9, 12]
+}
+```
+
+**See also:**
+ * [`std::views::slide()`](https://en.cppreference.com/w/cpp/ranges/slide_view) (C++23)
+ * [`flux::adjacent<N>()`](#adjacent)
+
+# `stride` #
+
+```cpp
+auto stride(sequence auto seq, std::integral auto stride_len) -> sequence auto;
+```
+
+Returns an adaptor which advances through the underlying sequence by `stride_len` places at a time.
+
+The first element of the adapted sequence is the first element of `seq`: thereafter, the adaptor yields every `k`th element of `seq`, where `k` is `stride_len`.
+
+The returned sequence is multipass, bidirectional, random-access and sized when the underlying sequence models those respective concepts. It is bounded when the underlying sequence is bounded and either multipass (only), or both bidirectional and sized.
+
+**Parameters:**
+ * `seq`: A sequence
+ * `stride_len`: The number of elements to be skipped on each call to `next()`.
+
+**Return value:**
+ * A sequence adaptor which strides `stride_len` elements at a time through `seq`
+
+**Example:**
+
+```cpp
+{
+    auto vec = std::vector{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+    auto seq = flux::stride(std::move(vec), 3); // Return every 3rd element of vec
+
+    seq.write_to(std::cout); // Prints [1, 4, 7, 10]
+}
+
+{
+    std::array arr{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+    auto stride_then_reverse = flux::stride(arr, 4).reverse();
+    stride_then_reverse.write_to(std::cout); // prints [9, 5, 1]
+
+    auto reverse_then_stride = flux::reverse(arr).stride(4);
+    reverse_then_stride.write_to(std::cout); // prints [10, 6, 2]
+}
+```
+
+**See also:**
+ * [`std::views::stride()`](https://en.cppreference.com/w/cpp/ranges/stride_view) (C++23)
 
 # `split` #
 
@@ -552,6 +856,53 @@ auto taken = flux::take_while(vec, [](int i) { return i < 6; ));
 
 taken.write_to(std::cout); // Prints [1, 2, 3, 4, 5]
 ```
+
+# `unchecked` #
+
+```cpp
+auto unchecked(sequence auto seq) -> sequence auto;
+```
+
+Returns an adaptor which implements each call to `read_at()` as a call to `read_at_unchecked()` on the underlying sequence, effectively "turning off" Flux's bounds checking.
+
+This can be used to avoid bounds checks in the rare cases where such checks add unacceptable overhead in tight loops. Uses of `unchecked()` **increase the potential for undefined behaviour** in your program, and so must be carefully inspected during code review.
+
+> Using `unchecked()` is like removing the seatbelts and airbags in your car to save weight: it might sometimes make it go a little faster, but it's going to hurt a lot more if things go wrong.
+>
+> You have been warned.
+
+**Parameters:**
+ * `seq`: A sequence
+
+**Return value:**
+ * A sequence which models the same concepts as `seq` but which performs no bounds checking in its `read_at()` operation
+
+**Example:**
+
+```cpp
+{
+    auto seq = std::vector<int>{1, 2, 3, 4, 5};
+
+    auto cur = flux::first(seq);
+
+    flux::inc(seq, cur, 10);
+    // Runtime error: attempted out-of-bounds access is caught. Good!
+    auto val = flux::read_at(seq, cur);
+}
+
+{
+    // Deliberately turn off bounds checking
+    auto seq = flux::unchecked(std::vector{1, 2, 3, 4, 5});
+
+    auto cur = flux::first(seq);
+
+    flux::inc(seq, cur, 10);
+    // UNDEFINED BEHAVIOUR. Not good!
+    auto val = flux::read_at(seq, cur);
+}
+```
+
+
 
 # `zip` #
 
