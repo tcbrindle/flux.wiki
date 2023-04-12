@@ -1,5 +1,3 @@
 Welcome to the libflux wiki!
 
-[Sequence algorithms](https://github.com/tcbrindle/libflux/wiki/Algorithms)
-
-[Sequence adaptors](https://github.com/tcbrindle/libflux/wiki/Adaptors)
+For Flux documentation please go to [https://tristanbrindle.com/flux](tristanbrindle.com/flux).
